@@ -181,7 +181,7 @@ function startCustomer() {
 }
 
 function viewCustomer() {
-  if (!S.cafeLoaded) return '<p class="empty">Loading menu...</p>';
+  if (!S.cafeLoaded) return '<p class="empty">Loading menu...</p>' + (S.err ? '<p class="err">' + esc(S.err) + '</p>' : '');
   if (!S.cafe) return '<div class="login stack"><h2>Cafe not found</h2><p class="muted">Ask the staff for the correct QR code.</p>' + (S.err ? '<p class="err">' + esc(S.err) + '</p>' : '') + '</div>';
   var cats = ['All'].concat(S.menu.map(function(m){return m.cat;}).filter(function(c,i,a){return a.indexOf(c) === i;}));
   var items = S.menu.filter(function(m){return S.cat === 'All' || m.cat === S.cat;}).sort(function(a,b){return (a.cat + a.name).localeCompare(b.cat + b.name);});
@@ -288,16 +288,20 @@ function loadUser(user) {
 
 function viewOrders() {
   var live = S.orders.filter(function(o){return o.status !== 'completed';}).sort(function(a,b){return a.time - b.time;});
-  var done = S.orders.filter(function(o){return o.status === 'completed';}).slice(0, 5);
+  var done = S.orders.filter(function(o){return o.status === 'completed';}).slice(0, 8);
   var h = '<div class="stack"><div class="row"><h2>Orders and payments</h2><span class="muted">' + live.length + ' open</span></div>';
   h += live.length ? live.map(function(o){
     return '<div class="card"><div class="row"><div class="row" style="justify-content:flex-start"><span class="tn">T' + esc(o.table) + '</span><div><b>' + hm(o.time) + '</b></div></div><span class="pill ' + o.status + '">' + statusLabel(o.status) + '</span></div>' +
       '<div>' + itemsText(o) + '</div><div class="row"><b>' + rs(o.total) + '</b>' + payPill(o) + '</div>' +
       '<div class="row" style="justify-content:flex-start;flex-wrap:wrap">' +
       (o.status === 'received' ? '<button class="btn pri sm" data-act="status" data-v="' + o.id + ':preparing">Accept</button>' : '<button class="btn pri sm" data-act="status" data-v="' + o.id + ':completed">Mark served</button>') +
-      (!o.paid ? '<button class="btn sm" data-act="markpaid" data-v="' + o.id + '">' + (o.pay === 'upi' ? 'Payment received in UPI app' : 'Cash received') + '</button>' : '') + '</div></div>';
+      (!o.paid ? '<button class="btn sm" data-act="markpaid" data-v="' + o.id + '">' + (o.pay === 'upi' ? 'Payment received in UPI app' : 'Cash received') + '</button>' : '<button class="btn sm danger" data-act="unpay" data-v="' + o.id + '">Undo paid</button>') + '</div></div>';
   }).join('') : '<div class="card empty">No open orders. New orders appear here with the table number.</div>';
-  if (done.length) h += '<h3>Recently served</h3><div class="card">' + done.map(function(o){return '<div class="row"><span>Table ' + esc(o.table) + ' · ' + hm(o.time) + '</span><span>' + rs(o.total) + ' ' + payPill(o) + '</span></div>';}).join('') + '</div>';
+  if (done.length) h += '<h3>Recently served</h3><div class="card">' + done.map(function(o){
+    return '<div class="item" style="flex-wrap:wrap"><div>Table ' + esc(o.table) + ' · ' + hm(o.time) + '<br><b>' + rs(o.total) + '</b> ' + payPill(o) + '</div>' +
+      '<div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm danger" data-act="unserve" data-v="' + o.id + '">Undo served</button>' +
+      (o.paid ? '<button class="btn sm danger" data-act="unpay" data-v="' + o.id + '">Undo paid</button>' : '<button class="btn sm" data-act="markpaid" data-v="' + o.id + '">' + (o.pay === 'upi' ? 'Payment received in UPI app' : 'Cash received') + '</button>') + '</div></div>';
+  }).join('') + '</div>';
   return h + '</div>';
 }
 
@@ -359,7 +363,7 @@ function render() {
   if (S.view === 'cafe' && S.tab === 'owner' && S.qrAll && S.cafe && window.QRCode) {
     (S.cafe.tables || []).forEach(function(t) {
       var box = document.getElementById('qr-' + t);
-      if (box) new QRCode(box, {text: location.origin + location.pathname + '?cafe=' + S.cafeId + '&table=' + encodeURIComponent(t), width: 200, height: 200});
+      if (box) new QRCode(box, {text: location.origin + location.pathname + '?cafe=' + S.cafeId + '&table=' + encodeURIComponent(t), width: 260, height: 260, correctLevel: QRCode.CorrectLevel.L});
     });
   }
 }
@@ -397,8 +401,10 @@ app.addEventListener('click', function(e) {
     guard(fs.collection(cafePath() + '/reviews').add({stars: S.stars, text: tx, time: Date.now(), customerUid: auth.currentUser.uid}).then(function(){ S.stars = 0; toast('Thanks for your review'); }));
     return;
   }
-  else if (act === 'status') { var p = v.split(':'); guard(fs.doc(cafePath() + '/orders/' + p[0]).update({status: p[1]})); return; }
-  else if (act === 'markpaid') { guard(fs.doc(cafePath() + '/orders/' + v).update({paid: true, paidBy: auth.currentUser.uid, paidAt: Date.now()})); return; }
+  else if (act === 'status') { var p = v.split(':'); if (p[1] === 'completed' && !confirm('Mark this order as served?')) return; guard(fs.doc(cafePath() + '/orders/' + p[0]).update({status: p[1]})); return; }
+  else if (act === 'unserve') { guard(fs.doc(cafePath() + '/orders/' + v).update({status: 'preparing'})); return; }
+  else if (act === 'markpaid') { if (!confirm('Payment really received? Check your UPI app or cash first.')) return; guard(fs.doc(cafePath() + '/orders/' + v).update({paid: true, paidBy: auth.currentUser.uid, paidAt: Date.now()})); return; }
+  else if (act === 'unpay') { guard(fs.doc(cafePath() + '/orders/' + v).update({paid: false, paidBy: firebase.firestore.FieldValue.delete(), paidAt: firebase.firestore.FieldValue.delete()})); return; }
   else if (act === 'delmenu') { guard(fs.doc(cafePath() + '/menu/' + v).delete()); return; }
   else if (act === 'deltable') { guard(fs.doc(cafePath()).update({tables: firebase.firestore.FieldValue.arrayRemove(v)})); return; }
   else if (act === 'qr') S.qrAll = !S.qrAll;
