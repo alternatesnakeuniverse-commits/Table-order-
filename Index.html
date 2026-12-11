@@ -1,0 +1,440 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Table Orders</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+:root{
+  --bg:#F3F5F4; --surface:#FFFFFF; --ink:#16201C; --muted:#5E6B66; --line:#DDE3E0;
+  --accent:#0E6B52; --accent-ink:#FFFFFF; --soft:#E3F1EC;
+  --new:#B3261E; --new-bg:#FBE9E7; --wait:#8A5A00; --wait-bg:#FFF1CC; --done:#0E6B52; --done-bg:#E3F1EC;
+  --f-head:"Space Grotesk",system-ui,sans-serif; --f-body:"Inter",system-ui,sans-serif; color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0F1613; --surface:#18221E; --ink:#E8EFEC; --muted:#98A7A0; --line:#2B3A34;
+  --accent:#4CC9A0; --accent-ink:#06241A; --soft:#173229;
+  --new:#FF8A80; --new-bg:#3A1C19; --wait:#FFCA5C; --wait-bg:#3A2D10; --done:#4CC9A0; --done-bg:#173229; color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 var(--f-body);padding:0 max(16px,env(safe-area-inset-left,0px)) 96px max(16px,env(safe-area-inset-right,0px))}
+h1,h2,h3{font-family:var(--f-head);margin:0;text-wrap:balance}
+h2{font-size:20px} h3{font-size:16px}
+.wrap{max-width:640px;margin:0 auto}
+.top{position:sticky;top:0;background:var(--bg);z-index:5;padding:12px 0 8px;display:flex;flex-direction:column;gap:10px}
+.brand{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.brand b{font:700 20px var(--f-head);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.who{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:8px;min-width:0}
+.who span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tabs{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;background:var(--line);padding:4px;border-radius:12px}
+.tabs button{border:0;background:transparent;color:var(--muted);padding:9px 4px;border-radius:9px;font:600 14px var(--f-body);cursor:pointer}
+.tabs button[aria-selected="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.btn{border:1px solid var(--line);background:var(--surface);padding:9px 14px;border-radius:10px;cursor:pointer;font-weight:600}
+.btn.pri{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.btn.sm{padding:6px 10px;font-size:13px}
+.btn.danger{color:var(--new)}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+input,select,textarea{width:100%;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+label.f,div.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted);font-weight:500}
+.stack{display:flex;flex-direction:column;gap:14px;padding-top:12px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.row{display:flex;gap:10px;align-items:center;justify-content:space-between}
+.row>*{min-width:0}
+.muted{color:var(--muted);font-size:13px}
+.err{color:var(--new);font-size:13px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px}
+.chip{border:1px solid var(--line);background:var(--surface);border-radius:99px;padding:6px 14px;white-space:nowrap;cursor:pointer;font-weight:500}
+.chip[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.item{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid var(--line)}
+.item:first-child{border-top:0}
+.dot{display:inline-block;width:10px;height:10px;border-radius:2px;border:1.5px solid #2E9B4F;position:relative;margin-right:6px}
+.dot::after{content:"";position:absolute;inset:2px;border-radius:50%;background:#2E9B4F}
+.step{display:flex;align-items:center;gap:2px;border:1px solid var(--accent);border-radius:10px;overflow:hidden}
+.step button{border:0;background:var(--soft);color:var(--accent);width:34px;height:34px;font-size:18px;cursor:pointer}
+.step span{min-width:28px;text-align:center;font-weight:600}
+.cartbar{position:fixed;left:0;right:0;bottom:0;padding:12px max(16px,env(safe-area-inset-left,0px)) calc(12px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-right,0px));background:var(--bg);border-top:1px solid var(--line);z-index:6}
+.cartbar .in{max-width:640px;margin:0 auto}
+.cartbar .btn{width:100%;display:flex;justify-content:space-between}
+.pill{display:inline-block;padding:2px 10px;border-radius:99px;font-size:12px;font-weight:600}
+.pill.received{background:var(--new-bg);color:var(--new)}
+.pill.preparing{background:var(--wait-bg);color:var(--wait)}
+.pill.completed,.pill.paid{background:var(--done-bg);color:var(--done)}
+.pill.unpaid{background:var(--wait-bg);color:var(--wait)}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px}
+.stat b{display:block;font:700 26px var(--f-head);font-variant-numeric:tabular-nums}
+.stat span{font-size:13px;color:var(--muted)}
+.stat.new b{color:var(--new)} .stat.wait b{color:var(--wait)} .stat.done b{color:var(--done)}
+.opt{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:10px;cursor:pointer}
+.opt input{width:auto;margin-top:3px}
+.opt:has(input:checked){border-color:var(--accent);background:var(--soft)}
+.stars{display:flex;gap:4px}
+.stars button{border:0;background:none;font-size:28px;line-height:1;cursor:pointer;color:var(--line);padding:2px}
+.stars button.on{color:#E8A317}
+.edit{display:grid;grid-template-columns:1fr 80px auto;gap:8px;align-items:center}
+.edit input{padding:8px 10px}
+.tags{display:flex;flex-wrap:wrap;gap:8px}
+.tag{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:99px;padding:4px 6px 4px 12px;background:var(--surface)}
+.tag button{border:0;background:var(--line);border-radius:50%;width:22px;height:22px;cursor:pointer;line-height:1;color:var(--ink)}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(88px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;z-index:20;font-weight:500;max-width:90%}
+.notice{font-size:12px;color:var(--muted);text-align:center;padding:16px 0}
+.empty{color:var(--muted);text-align:center;padding:18px 0}
+.tn{font:700 22px var(--f-head);background:var(--soft);color:var(--accent);border-radius:10px;padding:4px 12px}
+.code{font:700 22px var(--f-head);letter-spacing:.12em}
+.qr{background:#fff;padding:12px;border-radius:10px;align-self:flex-start}
+.login{padding-top:40px}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"><p class="empty">Loading...</p></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+var firebaseConfig = {
+  apiKey: "AIzaSyDVVBpn-69Dg-4x1AQ87Z0iy6QifWdgoRE",
+  authDomain: "table-efd88.firebaseapp.com",
+  projectId: "table-efd88",
+  appId: "1:853737870712:web:000baa37050aab4850e48d"
+};
+
+var app = document.getElementById('app');
+if (firebaseConfig.apiKey.indexOf('PASTE') === 0) {
+  app.innerHTML = '<div class="login stack"><h2>Firebase is not set up yet</h2><p class="muted">Open index.html, paste your Firebase config at the top of the script, and reload. Steps are in README.md.</p></div>';
+  throw new Error('Firebase config missing');
+}
+firebase.initializeApp(firebaseConfig);
+var auth = firebase.auth(), fs = firebase.firestore();
+
+var params = new URLSearchParams(location.search);
+var S = {view:'boot', role:null, cafeId:null, cafe:null, menu:[], orders:[], reviews:[], staffCode:'',
+  tab:'orders', cat:'All', cart:{}, checkout:false, pay:'counter', table:'', stars:0, toast:'',
+  err:'', authMode:'login', qrAll:false, busy:false, cafeLoaded:false};
+var unsubs = [];
+function stop() { unsubs.forEach(function(u){ u(); }); unsubs = []; }
+
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
+function rs(n) { return '₹' + Number(n || 0).toLocaleString('en-IN'); }
+function hm(t) { return new Date(t).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}); }
+function findMenu(id) { return S.menu.filter(function(m){return m.id === id;})[0]; }
+function cartList() {
+  var out = [];
+  Object.keys(S.cart).forEach(function(k){ var m = findMenu(k); if (m && S.cart[k] > 0) out.push({id:m.id, name:m.name, price:m.price, qty:S.cart[k]}); });
+  return out;
+}
+function cartTotal() { return cartList().reduce(function(s,i){return s + i.price*i.qty;}, 0); }
+function statusLabel(s) { return {received:'Received', preparing:'Pending', completed:'Successful'}[s] || s; }
+function itemsText(o) { return (o.items || []).map(function(i){return i.qty + ' × ' + esc(i.name);}).join(', '); }
+function payPill(o) {
+  var txt = o.paid ? 'Paid · ' + (o.pay === 'upi' ? 'UPI' : 'Counter')
+    : o.pay === 'upi' ? 'UPI: cafe to verify' : 'Unpaid · Counter';
+  return '<span class="pill ' + (o.paid ? 'paid' : 'unpaid') + '">' + txt + '</span>';
+}
+function cafePath() { return 'cafes/' + S.cafeId; }
+function friendly(e) {
+  var c = e && e.code || '';
+  if (c.indexOf('wrong-password') > -1 || c.indexOf('invalid-credential') > -1 || c.indexOf('user-not-found') > -1) return 'Wrong email or password.';
+  if (c.indexOf('weak-password') > -1) return 'Password must be at least 6 characters.';
+  if (c.indexOf('invalid-email') > -1) return 'Enter a valid email address.';
+  if (c.indexOf('email-already-in-use') > -1) return 'This email already has an account. Use Login.';
+  if (c.indexOf('permission-denied') > -1) return 'Not allowed. For staff: check the cafe ID and join code.';
+  if (c.indexOf('network') > -1) return 'No internet connection.';
+  return (e && e.message) || 'Something went wrong.';
+}
+function toast(msg) { S.toast = msg; render(); setTimeout(function(){ S.toast = ''; render(); }, 1800); }
+
+var pending = false;
+function soft() {
+  var a = document.activeElement;
+  if (a && app.contains(a) && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) { pending = true; return; }
+  render();
+}
+app.addEventListener('focusout', function() { if (pending) { pending = false; setTimeout(render, 250); } });
+
+if (params.get('cafe')) { startCustomer(); }
+else {
+  auth.onAuthStateChanged(function(user) {
+    if (S.busy) return;
+    if (user && !user.isAnonymous) loadUser(user); else { stop(); S.view = 'login'; render(); }
+  });
+}
+
+function startCustomer() {
+  S.view = 'customer'; S.cafeId = params.get('cafe'); S.table = params.get('table') || '';
+  render();
+  auth.signInAnonymously().then(function() {
+    var uid = auth.currentUser.uid;
+    unsubs.push(fs.doc(cafePath()).onSnapshot(function(d) { S.cafe = d.exists ? d.data() : null; S.cafeLoaded = true; soft(); }, function(){ S.cafeLoaded = true; soft(); }));
+    unsubs.push(fs.collection(cafePath() + '/menu').onSnapshot(function(q) {
+      S.menu = q.docs.map(function(d){ var x = d.data(); x.id = d.id; return x; });
+      soft();
+    }));
+    unsubs.push(fs.collection(cafePath() + '/orders').where('customerUid', '==', uid).onSnapshot(function(q) {
+      S.orders = q.docs.map(function(d){ var x = d.data(); x.id = d.id; return x; }).sort(function(a,b){return b.time - a.time;});
+      soft();
+    }));
+  }).catch(function(e) { S.err = friendly(e) + ' (Enable Anonymous sign-in in Firebase Authentication.)'; render(); });
+}
+
+function viewCustomer() {
+  if (!S.cafeLoaded) return '<p class="empty">Loading menu...</p>';
+  if (!S.cafe) return '<div class="login stack"><h2>Cafe not found</h2><p class="muted">Ask the staff for the correct QR code.</p>' + (S.err ? '<p class="err">' + esc(S.err) + '</p>' : '') + '</div>';
+  var cats = ['All'].concat(S.menu.map(function(m){return m.cat;}).filter(function(c,i,a){return a.indexOf(c) === i;}));
+  var items = S.menu.filter(function(m){return S.cat === 'All' || m.cat === S.cat;}).sort(function(a,b){return (a.cat + a.name).localeCompare(b.cat + b.name);});
+  var tables = S.cafe.tables || [];
+  var h = '<div class="top"><div class="brand"><b>' + esc(S.cafe.name) + '</b></div></div><div class="stack">';
+  h += '<div class="card"><label class="f">Your table number<select id="tableSel" data-change="table"><option value="">Select table</option>' +
+    tables.map(function(t){return '<option value="' + esc(t) + '"' + (S.table === t ? ' selected' : '') + '>Table ' + esc(t) + '</option>';}).join('') + '</select></label></div>';
+  h += '<div class="chips">' + cats.map(function(c){return '<button class="chip" data-act="cat" data-v="' + esc(c) + '" aria-pressed="' + (S.cat === c) + '">' + esc(c) + '</button>';}).join('') + '</div>';
+  h += '<div class="card">' + (items.length ? items.map(function(m){
+    var q = S.cart[m.id] || 0;
+    return '<div class="item"><div><div>' + (m.veg ? '<span class="dot"></span>' : '') + '<b>' + esc(m.name) + '</b></div><div class="muted">' + rs(m.price) + '</div></div>' +
+      (q ? '<div class="step"><button data-act="dec" data-v="' + esc(m.id) + '" aria-label="Remove one">−</button><span>' + q + '</span><button data-act="inc" data-v="' + esc(m.id) + '" aria-label="Add one">+</button></div>' :
+           '<button class="btn sm" data-act="inc" data-v="' + esc(m.id) + '">Add</button>') + '</div>';
+  }).join('') : '<div class="empty">The menu is empty.</div>') + '</div>';
+
+  if (S.orders.length) {
+    h += '<h2>Your orders</h2>' + S.orders.map(function(o){
+      return '<div class="card"><div class="row"><b>Table ' + esc(o.table) + ' · ' + hm(o.time) + '</b><span class="pill ' + o.status + '">' + statusLabel(o.status) + '</span></div>' +
+        '<div class="muted">' + itemsText(o) + '</div><div class="row"><b>' + rs(o.total) + '</b>' + payPill(o) + '</div></div>';
+    }).join('');
+    h += '<div class="card"><h3>Leave a review</h3><div class="stars">' +
+      [1,2,3,4,5].map(function(n){return '<button class="' + (S.stars >= n ? 'on' : '') + '" data-act="star" data-v="' + n + '" aria-label="' + n + ' star">★</button>';}).join('') + '</div>' +
+      '<textarea id="rvText" rows="2" placeholder="How was the food and service?"></textarea><button class="btn pri" data-act="review">Submit review</button></div>';
+  }
+  var tot = cartTotal(), cnt = cartList().reduce(function(s,i){return s + i.qty;}, 0);
+  if (cnt && !S.checkout) {
+    h += '<div class="cartbar"><div class="in"><button class="btn pri" data-act="checkout"><span>' + cnt + ' item' + (cnt > 1 ? 's' : '') + '</span><span>Review order · ' + rs(tot) + '</span></button></div></div>';
+  }
+  if (S.checkout && cnt) {
+    h += '<div class="card"><h3>Confirm order</h3>' +
+      cartList().map(function(i){return '<div class="row"><span>' + i.qty + ' × ' + esc(i.name) + '</span><span>' + rs(i.qty*i.price) + '</span></div>';}).join('') +
+      '<div class="row"><b>Total</b><b>' + rs(tot) + '</b></div>' +
+      '<label class="opt"><input type="radio" name="pay" value="counter" data-change="pay"' + (S.pay === 'counter' ? ' checked' : '') + '><span><b>Pay at counter</b><br><span class="muted">Pay after eating, at the counter.</span></span></label>' +
+      (S.cafe.upiId ? '<label class="opt"><input type="radio" name="pay" value="upi" data-change="pay"' + (S.pay === 'upi' ? ' checked' : '') + '><span><b>Pay by UPI</b><br><span class="muted">Pay to <b>' + esc(S.cafe.upiId) + '</b>, then place the order. The cafe marks it paid after checking its UPI app.</span></span></label>' : '') +
+      (S.pay === 'upi' && S.cafe.upiId ? '<div class="row"><span class="muted">UPI ID</span><b>' + esc(S.cafe.upiId) + '</b><button class="btn sm" data-act="copyupi">Copy</button></div>' : '') +
+      '<div class="row"><button class="btn" data-act="closeCheckout">Back</button><button class="btn pri" data-act="place">' + (S.pay === 'upi' ? 'I have paid, place order' : 'Place order') + '</button></div></div>';
+  }
+  return h + '</div>' + (S.err ? '<p class="err">' + esc(S.err) + '</p>' : '');
+}
+
+function viewLogin() {
+  var m = S.authMode;
+  return '<div class="login stack"><div><h1 style="font-size:28px">Table Orders</h1><p class="muted">For cafe owners and staff. Customers just scan the table QR code.</p></div>' +
+    '<form class="card" data-form="auth"><div class="tabs">' + [['login','Login'],['owner','New cafe'],['staff','Join as staff']].map(function(t){return '<button type="button" data-act="authmode" data-v="' + t[0] + '" aria-selected="' + (m === t[0]) + '">' + t[1] + '</button>';}).join('') + '</div>' +
+    (m === 'owner' ? '<label class="f">Cafe name<input id="aName" required placeholder="e.g. Chai Point"></label>' : '') +
+    (m === 'staff' ? '<label class="f">Cafe ID (from the owner)<input id="aCafe" required></label><label class="f">Join code (from the owner)<input id="aCode" required autocapitalize="characters"></label>' : '') +
+    '<label class="f">Email<input id="aEmail" type="email" required autocomplete="username"></label>' +
+    '<label class="f">Password<input id="aPass" type="password" minlength="6" required autocomplete="' + (m === 'login' ? 'current-password' : 'new-password') + '"></label>' +
+    (S.err ? '<div class="err">' + esc(S.err) + '</div>' : '') +
+    '<button class="btn pri" type="submit">' + (m === 'login' ? 'Login' : m === 'owner' ? 'Create my cafe' : 'Join cafe') + '</button></form></div>';
+}
+
+function genCode() { var c = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', s = ''; for (var i = 0; i < 6; i++) s += c[Math.floor(Math.random() * c.length)]; return s; }
+function ensureAccount(email, pass) {
+  return auth.createUserWithEmailAndPassword(email, pass).catch(function(e) {
+    if (e.code === 'auth/email-already-in-use') return auth.signInWithEmailAndPassword(email, pass);
+    throw e;
+  });
+}
+
+function submitAuth() {
+  var m = S.authMode, email = document.getElementById('aEmail').value.trim(), pass = document.getElementById('aPass').value;
+  S.err = ''; S.busy = true;
+  var p;
+  if (m === 'login') {
+    p = auth.signInWithEmailAndPassword(email, pass);
+  } else if (m === 'owner') {
+    var name = document.getElementById('aName').value.trim();
+    p = ensureAccount(email, pass).then(function(c) {
+      var uid = c.user.uid, b = fs.batch();
+      b.set(fs.doc('cafes/' + uid), {name: name, upiId: '', tables: ['1','2','3','4'], ownerUid: uid, created: Date.now()});
+      b.set(fs.doc('cafes/' + uid + '/private/config'), {staffCode: genCode()});
+      b.set(fs.doc('users/' + uid), {role: 'owner', cafeId: uid});
+      return b.commit().then(function(){ return c; });
+    });
+  } else {
+    var cafeId = document.getElementById('aCafe').value.trim(), code = document.getElementById('aCode').value.trim().toUpperCase();
+    p = ensureAccount(email, pass).then(function(c) {
+      var uid = c.user.uid, b = fs.batch();
+      b.set(fs.doc('cafes/' + cafeId + '/staff/' + uid), {code: code, email: email, joined: Date.now()});
+      b.set(fs.doc('users/' + uid), {role: 'staff', cafeId: cafeId});
+      return b.commit().then(function(){ return c; });
+    });
+  }
+  p.then(function(c) { S.busy = false; loadUser(c.user || auth.currentUser); })
+   .catch(function(e) { S.busy = false; S.err = friendly(e); render(); });
+}
+
+function loadUser(user) {
+  fs.doc('users/' + user.uid).get().then(function(d) {
+    if (!d.exists) { S.err = 'This account is not linked to a cafe. Use "New cafe" or "Join as staff".'; auth.signOut(); return; }
+    var u = d.data(); S.role = u.role; S.cafeId = u.cafeId; S.view = 'cafe'; S.tab = 'orders'; S.err = '';
+    stop();
+    unsubs.push(fs.doc(cafePath()).onSnapshot(function(x){ S.cafe = x.exists ? x.data() : null; soft(); }));
+    unsubs.push(fs.collection(cafePath() + '/menu').onSnapshot(function(q){ S.menu = q.docs.map(function(x){ var y = x.data(); y.id = x.id; return y; }); soft(); }));
+    unsubs.push(fs.collection(cafePath() + '/orders').orderBy('time', 'desc').limit(200).onSnapshot(function(q){ S.orders = q.docs.map(function(x){ var y = x.data(); y.id = x.id; return y; }); soft(); }, function(e){ S.err = friendly(e); soft(); }));
+    if (S.role === 'owner') {
+      unsubs.push(fs.doc(cafePath() + '/private/config').onSnapshot(function(x){ S.staffCode = x.exists ? x.data().staffCode : ''; soft(); }));
+      unsubs.push(fs.collection(cafePath() + '/reviews').onSnapshot(function(q){ S.reviews = q.docs.map(function(x){ return x.data(); }).sort(function(a,b){return b.time - a.time;}); soft(); }));
+    }
+    render();
+  }).catch(function(e) { S.err = friendly(e); S.view = 'login'; render(); });
+}
+
+function viewOrders() {
+  var live = S.orders.filter(function(o){return o.status !== 'completed';}).sort(function(a,b){return a.time - b.time;});
+  var done = S.orders.filter(function(o){return o.status === 'completed';}).slice(0, 5);
+  var h = '<div class="stack"><div class="row"><h2>Orders and payments</h2><span class="muted">' + live.length + ' open</span></div>';
+  h += live.length ? live.map(function(o){
+    return '<div class="card"><div class="row"><div class="row" style="justify-content:flex-start"><span class="tn">T' + esc(o.table) + '</span><div><b>' + hm(o.time) + '</b></div></div><span class="pill ' + o.status + '">' + statusLabel(o.status) + '</span></div>' +
+      '<div>' + itemsText(o) + '</div><div class="row"><b>' + rs(o.total) + '</b>' + payPill(o) + '</div>' +
+      '<div class="row" style="justify-content:flex-start;flex-wrap:wrap">' +
+      (o.status === 'received' ? '<button class="btn pri sm" data-act="status" data-v="' + o.id + ':preparing">Accept</button>' : '<button class="btn pri sm" data-act="status" data-v="' + o.id + ':completed">Mark served</button>') +
+      (!o.paid ? '<button class="btn sm" data-act="markpaid" data-v="' + o.id + '">' + (o.pay === 'upi' ? 'Payment received in UPI app' : 'Cash received') + '</button>' : '') + '</div></div>';
+  }).join('') : '<div class="card empty">No open orders. New orders appear here with the table number.</div>';
+  if (done.length) h += '<h3>Recently served</h3><div class="card">' + done.map(function(o){return '<div class="row"><span>Table ' + esc(o.table) + ' · ' + hm(o.time) + '</span><span>' + rs(o.total) + ' ' + payPill(o) + '</span></div>';}).join('') + '</div>';
+  return h + '</div>';
+}
+
+function viewOwner() {
+  var o = S.orders, c = S.cafe || {tables: []};
+  var by = function(s){return o.filter(function(x){return x.status === s;}).length;};
+  var paid = o.filter(function(x){return x.paid;}).reduce(function(s,x){return s + x.total;}, 0);
+  var due = o.filter(function(x){return !x.paid;}).reduce(function(s,x){return s + x.total;}, 0);
+  var avg = S.reviews.length ? (S.reviews.reduce(function(s,r){return s + r.stars;}, 0) / S.reviews.length).toFixed(1) : '-';
+  var base = location.origin + location.pathname + '?cafe=' + S.cafeId;
+  var h = '<div class="stack"><h2>Your cafe</h2><div class="stats">' +
+    '<div class="stat"><b>' + o.length + '</b><span>Total orders</span></div>' +
+    '<div class="stat done"><b>' + by('completed') + '</b><span>Successful</span></div>' +
+    '<div class="stat wait"><b>' + by('preparing') + '</b><span>Pending</span></div>' +
+    '<div class="stat new"><b>' + by('received') + '</b><span>Received (new)</span></div>' +
+    '<div class="stat"><b>' + rs(paid) + '</b><span>Payment received</span></div>' +
+    '<div class="stat"><b>' + rs(due) + '</b><span>Payment due</span></div></div><p class="muted">Based on the latest 200 orders.</p>';
+
+  h += '<form class="card" data-form="upi"><h3>UPI payment</h3><span class="muted">Customers who choose UPI see this ID. Leave empty to accept counter payment only.</span><div class="edit" style="grid-template-columns:1fr auto"><input id="upiId" value="' + esc(c.upiId) + '" placeholder="yourname@bank" aria-label="UPI ID"><button class="btn pri" type="submit">Save</button></div></form>';
+
+  h += '<div class="card"><h3>Menu</h3>' + S.menu.slice().sort(function(a,b){return (a.cat + a.name).localeCompare(b.cat + b.name);}).map(function(m){
+    return '<div class="edit"><input value="' + esc(m.name) + '" data-edit="' + esc(m.id) + ':name" aria-label="Item name"><input type="number" min="0" value="' + m.price + '" data-edit="' + esc(m.id) + ':price" aria-label="Price"><button class="btn sm danger" data-act="delmenu" data-v="' + esc(m.id) + '">Remove</button></div>';
+  }).join('') + (S.menu.length ? '' : '<div class="empty">Add your first menu item below.</div>') +
+  '<form data-form="addmenu" class="stack" style="padding-top:6px;border-top:1px solid var(--line)"><b>Add item</b><div class="edit" style="grid-template-columns:1fr 80px"><input id="nmName" placeholder="Item name" required><input id="nmPrice" type="number" min="0" placeholder="₹" required></div>' +
+  '<div class="edit" style="grid-template-columns:1fr auto"><input id="nmCat" placeholder="Category (e.g. Drinks)" list="cats" required><button class="btn pri" type="submit">Add</button></div>' +
+  '<datalist id="cats">' + S.menu.map(function(m){return m.cat;}).filter(function(x,i,a){return a.indexOf(x) === i;}).map(function(x){return '<option value="' + esc(x) + '">';}).join('') + '</datalist></form></div>';
+
+  h += '<div class="card"><h3>Tables and QR codes</h3><div class="tags">' + (c.tables || []).map(function(t){return '<span class="tag">Table ' + esc(t) + '<button data-act="deltable" data-v="' + esc(t) + '" aria-label="Remove table ' + esc(t) + '">×</button></span>';}).join('') + '</div>';
+  h += '<button class="btn" data-act="qr">' + (S.qrAll ? 'Hide QR codes' : 'Show QR codes for all tables') + '</button>';
+  if (S.qrAll) {
+    h += '<div class="muted">Screenshot each QR code and print it for its table. Scanning opens the menu with that table already chosen.</div>' +
+      (c.tables || []).map(function(t){ return '<div class="card" style="align-items:flex-start"><span class="tn">Table ' + esc(t) + '</span><div class="qr" id="qr-' + esc(t) + '"></div><span class="muted" style="word-break:break-all">' + esc(base + '&table=' + t) + '</span></div>'; }).join('');
+  }
+  h += '<form data-form="addtable" class="edit" style="grid-template-columns:1fr auto"><input id="ntNo" placeholder="New table number" required><button class="btn pri" type="submit">Add</button></form></div>';
+
+  h += '<div class="card"><h3>Staff</h3><div class="muted">Share these two with a staff member. They choose "Join as staff" on the login page.</div>' +
+    '<div class="row"><span class="muted">Cafe ID</span><b style="word-break:break-all">' + esc(S.cafeId) + '</b></div>' +
+    '<div class="row"><span class="muted">Join code</span><span class="code">' + esc(S.staffCode) + '</span></div>' +
+    '<button class="btn sm" data-act="newcode">Make a new join code</button></div>';
+
+  h += '<div class="card"><div class="row"><h3>Reviews</h3><span class="muted">Average ' + avg + ' / 5</span></div>' + (S.reviews.length ? S.reviews.slice(0, 20).map(function(r){
+    return '<div class="item"><div><div style="color:#E8A317">' + '★'.repeat(r.stars) + '<span style="color:var(--line)">' + '★'.repeat(5 - r.stars) + '</span></div><div>' + esc(r.text || 'No comment') + '</div></div></div>';
+  }).join('') : '<div class="empty">No reviews yet.</div>') + '</div></div>';
+  return h;
+}
+
+function viewCafe() {
+  var tabs = S.role === 'owner' ? [['orders','Orders'],['owner','Owner']] : [['orders','Orders']];
+  var body = S.tab === 'owner' && S.role === 'owner' ? viewOwner() : viewOrders();
+  var user = auth.currentUser;
+  return '<div class="top"><div class="brand"><b>' + esc(S.cafe ? S.cafe.name : 'Table Orders') + '</b><div class="who"><span>' + esc(user ? user.email : '') + '</span><button class="btn sm" data-act="logout">Log out</button></div></div>' +
+    (tabs.length > 1 ? '<div class="tabs">' + tabs.map(function(t){return '<button data-act="tab" data-v="' + t[0] + '" aria-selected="' + (S.tab === t[0]) + '">' + t[1] + '</button>';}).join('') + '</div>' : '') + '</div>' +
+    body + (S.err ? '<p class="err">' + esc(S.err) + '</p>' : '');
+}
+
+function render() {
+  var h = S.view === 'customer' ? viewCustomer() : S.view === 'cafe' ? viewCafe() : S.view === 'login' ? viewLogin() : '<p class="empty">Loading...</p>';
+  app.innerHTML = h + (S.toast ? '<div class="toast" role="status">' + esc(S.toast) + '</div>' : '');
+  if (S.view === 'cafe' && S.tab === 'owner' && S.qrAll && S.cafe && window.QRCode) {
+    (S.cafe.tables || []).forEach(function(t) {
+      var box = document.getElementById('qr-' + t);
+      if (box) new QRCode(box, {text: location.origin + location.pathname + '?cafe=' + S.cafeId + '&table=' + encodeURIComponent(t), width: 200, height: 200});
+    });
+  }
+}
+
+function guard(p) { return p.catch(function(e) { S.err = friendly(e); render(); }); }
+
+app.addEventListener('click', function(e) {
+  var b = e.target.closest('[data-act]'); if (!b) return;
+  var act = b.getAttribute('data-act'), v = b.getAttribute('data-v');
+  if (act === 'authmode') { S.authMode = v; S.err = ''; }
+  else if (act === 'logout') { stop(); S.cart = {}; auth.signOut(); return; }
+  else if (act === 'tab') S.tab = v;
+  else if (act === 'cat') S.cat = v;
+  else if (act === 'inc') S.cart[v] = (S.cart[v] || 0) + 1;
+  else if (act === 'dec') S.cart[v] = Math.max(0, (S.cart[v] || 0) - 1);
+  else if (act === 'checkout') S.checkout = true;
+  else if (act === 'closeCheckout') S.checkout = false;
+  else if (act === 'copyupi') {
+    try { navigator.clipboard.writeText(S.cafe.upiId).then(function(){ toast('UPI ID copied'); }, function(){ toast('Copy blocked, select the ID by hand'); }); } catch (err) { toast('Copy blocked, select the ID by hand'); }
+    return;
+  }
+  else if (act === 'place') {
+    if (!S.table) { toast('Select your table number first'); return; }
+    var list = cartList(); if (!list.length) return;
+    S.err = '';
+    guard(fs.collection(cafePath() + '/orders').add({table: S.table, items: list, total: cartTotal(), pay: S.pay, paid: false, status: 'received', customerUid: auth.currentUser.uid, time: Date.now()}).then(function() {
+      S.cart = {}; S.checkout = false; toast('Order placed');
+    }));
+    return;
+  }
+  else if (act === 'star') S.stars = +v;
+  else if (act === 'review') {
+    var tx = document.getElementById('rvText').value.trim();
+    if (!S.stars) { toast('Tap a star rating first'); return; }
+    guard(fs.collection(cafePath() + '/reviews').add({stars: S.stars, text: tx, time: Date.now(), customerUid: auth.currentUser.uid}).then(function(){ S.stars = 0; toast('Thanks for your review'); }));
+    return;
+  }
+  else if (act === 'status') { var p = v.split(':'); guard(fs.doc(cafePath() + '/orders/' + p[0]).update({status: p[1]})); return; }
+  else if (act === 'markpaid') { guard(fs.doc(cafePath() + '/orders/' + v).update({paid: true, paidBy: auth.currentUser.uid, paidAt: Date.now()})); return; }
+  else if (act === 'delmenu') { guard(fs.doc(cafePath() + '/menu/' + v).delete()); return; }
+  else if (act === 'deltable') { guard(fs.doc(cafePath()).update({tables: firebase.firestore.FieldValue.arrayRemove(v)})); return; }
+  else if (act === 'qr') S.qrAll = !S.qrAll;
+  else if (act === 'newcode') { guard(fs.doc(cafePath() + '/private/config').set({staffCode: genCode()})); return; }
+  render();
+});
+
+app.addEventListener('change', function(e) {
+  var t = e.target, c = t.getAttribute('data-change'), ed = t.getAttribute('data-edit');
+  if (c === 'table') S.table = t.value;
+  else if (c === 'pay') { S.pay = t.value; render(); }
+  else if (ed) {
+    var p = ed.split(':'), upd = {};
+    if (p[1] === 'price') upd.price = Math.max(0, +t.value || 0); else if (t.value.trim()) upd.name = t.value.trim(); else return;
+    guard(fs.doc(cafePath() + '/menu/' + p[0]).update(upd));
+  }
+});
+
+app.addEventListener('submit', function(e) {
+  e.preventDefault();
+  var f = e.target.getAttribute('data-form');
+  if (f === 'auth') { submitAuth(); render(); return; }
+  if (f === 'addmenu') {
+    var n = document.getElementById('nmName').value.trim(), pr = +document.getElementById('nmPrice').value, c = document.getElementById('nmCat').value.trim();
+    if (!n || !c) return;
+    guard(fs.collection(cafePath() + '/menu').add({name: n, price: pr, cat: c, veg: true}).then(function(){ e.target.reset(); }));
+  } else if (f === 'upi') {
+    var upi = document.getElementById('upiId').value.trim();
+    if (upi && !/^[\w.\-]{2,}@[\w.\-]{2,}$/.test(upi)) { toast('Enter a valid UPI ID like name@bank'); return; }
+    guard(fs.doc(cafePath()).update({upiId: upi}).then(function(){ toast('UPI ID saved'); }));
+  } else if (f === 'addtable') {
+    var t = document.getElementById('ntNo').value.trim();
+    if (!t || (S.cafe.tables || []).indexOf(t) > -1) { toast('Enter a new table number'); return; }
+    guard(fs.doc(cafePath()).update({tables: firebase.firestore.FieldValue.arrayUnion(t)}).then(function(){ e.target.reset(); }));
+  }
+});
+</script>
+</body>
+  </html>
