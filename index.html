@@ -95,6 +95,10 @@ label.f,div.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:va
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
+/* ============================================================
+   STEP 1: paste your own Firebase config here (see README.md).
+   Firebase console > Project settings > Your apps > Web app.
+   ============================================================ */
 var firebaseConfig = {
   apiKey: "AIzaSyDVVBpn-69Dg-4x1AQ87Z0iy6QifWdgoRE",
   authDomain: "table-efd88.firebaseapp.com",
@@ -111,7 +115,7 @@ firebase.initializeApp(firebaseConfig);
 var auth = firebase.auth(), fs = firebase.firestore();
 
 var params = new URLSearchParams(location.search);
-var S = {view:'boot', role:null, cafeId:null, cafe:null, menu:[], orders:[], reviews:[], staffCode:'',
+var S = {view:'boot', role:null, cafeId:null, cafe:null, menu:[], orders:[], reviews:[], staffCode:'', isAdmin:false, announcements:[], notices:[], platform:{}, billing:null, adminCafes:null,
   tab:'orders', cat:'All', cart:{}, checkout:false, pay:'counter', table:'', stars:0, toast:'',
   err:'', authMode:'login', qrAll:false, busy:false, cafeLoaded:false};
 var unsubs = [];
@@ -147,6 +151,7 @@ function friendly(e) {
 }
 function toast(msg) { S.toast = msg; render(); setTimeout(function(){ S.toast = ''; render(); }, 1800); }
 
+/* Re-render on live updates, but not while someone is typing. */
 var pending = false;
 function soft() {
   var a = document.activeElement;
@@ -155,7 +160,9 @@ function soft() {
 }
 app.addEventListener('focusout', function() { if (pending) { pending = false; setTimeout(render, 250); } });
 
-if (params.get('cafe')) { startCustomer(); }
+/* ---------------- Start ---------------- */
+if (params.get('cafe') && params.get('view') === 'reviews') { startReviews(); }
+else if (params.get('cafe')) { startCustomer(); }
 else {
   auth.onAuthStateChanged(function(user) {
     if (S.busy) return;
@@ -163,6 +170,7 @@ else {
   });
 }
 
+/* ---------------- Customer (opened by QR link, no login) ---------------- */
 function startCustomer() {
   S.view = 'customer'; S.cafeId = params.get('cafe'); S.table = params.get('table') || '';
   render();
@@ -178,6 +186,22 @@ function startCustomer() {
       soft();
     }));
   }).catch(function(e) { S.err = friendly(e) + ' (Enable Anonymous sign-in in Firebase Authentication.)'; render(); });
+}
+
+function startReviews() {
+  S.view = 'reviews'; S.cafeId = params.get('cafe'); render();
+  unsubs.push(fs.doc(cafePath()).onSnapshot(function(d) { S.cafe = d.exists ? d.data() : null; S.cafeLoaded = true; render(); }, function(e) { S.cafeLoaded = true; S.err = friendly(e); render(); }));
+  unsubs.push(fs.collection(cafePath() + '/reviews').orderBy('time', 'desc').limit(50).onSnapshot(function(q) { S.reviews = q.docs.map(function(x){ return x.data(); }); render(); }, function(e) { S.err = friendly(e); render(); }));
+}
+
+function viewReviews() {
+  if (!S.cafeLoaded) return '<p class="empty">Loading reviews...</p>';
+  var n = S.reviews.length, avg = n ? (S.reviews.reduce(function(s,r){return s + r.stars;}, 0) / n).toFixed(1) : '-';
+  return '<div class="stack"><div class="row"><h2>' + esc(S.cafe ? S.cafe.name : 'Reviews') + '</h2><div style="text-align:right"><b style="font-size:20px">' + avg + '</b><span class="muted"> / 5 · ' + n + ' review' + (n === 1 ? '' : 's') + '</span></div></div>' +
+    (n ? S.reviews.map(function(r){
+      return '<div class="card"><div style="color:#E8A317">' + '★'.repeat(r.stars) + '<span style="color:var(--line)">' + '★'.repeat(5 - r.stars) + '</span></div>' + (r.text ? '<div>' + esc(r.text) + '</div>' : '') + '<div class="muted">' + new Date(r.time).toLocaleDateString() + '</div></div>';
+    }).join('') : '<div class="card empty">No reviews yet.</div>') +
+    (S.err ? '<p class="err">' + esc(S.err) + '</p>' : '') + '</div>';
 }
 
 function viewCustomer() {
@@ -222,6 +246,7 @@ function viewCustomer() {
   return h + '</div>' + (S.err ? '<p class="err">' + esc(S.err) + '</p>' : '');
 }
 
+/* ---------------- Cafe login / register ---------------- */
 function viewLogin() {
   var m = S.authMode;
   return '<div class="login stack"><div><h1 style="font-size:28px">Table Orders</h1><p class="muted">For cafe owners and staff. Customers just scan the table QR code.</p></div>' +
@@ -271,17 +296,29 @@ function submitAuth() {
 }
 
 function loadUser(user) {
-  fs.doc('users/' + user.uid).get().then(function(d) {
-    if (!d.exists) { S.err = 'This account is not linked to a cafe. Use "New cafe" or "Join as staff".'; auth.signOut(); return; }
-    var u = d.data(); S.role = u.role; S.cafeId = u.cafeId; S.view = 'cafe'; S.tab = 'orders'; S.err = '';
+  Promise.all([
+    fs.doc('users/' + user.uid).get(),
+    fs.doc('admins/' + user.uid).get().catch(function() { return {exists: false}; })
+  ]).then(function(r) {
+    var d = r[0]; S.isAdmin = !!r[1].exists;
+    if (!d.exists && !S.isAdmin) { S.err = 'This account is not linked to a cafe. Use "New cafe" or "Join as staff".'; auth.signOut(); return; }
+    var u = d.exists ? d.data() : {role: 'admin', cafeId: null};
+    S.role = u.role; S.cafeId = u.cafeId; S.view = 'cafe'; S.tab = S.role === 'admin' ? 'admin' : 'orders'; S.err = '';
     stop();
-    unsubs.push(fs.doc(cafePath()).onSnapshot(function(x){ S.cafe = x.exists ? x.data() : null; soft(); }));
-    unsubs.push(fs.collection(cafePath() + '/menu').onSnapshot(function(q){ S.menu = q.docs.map(function(x){ var y = x.data(); y.id = x.id; return y; }); soft(); }));
-    unsubs.push(fs.collection(cafePath() + '/orders').orderBy('time', 'desc').limit(200).onSnapshot(function(q){ S.orders = q.docs.map(function(x){ var y = x.data(); y.id = x.id; return y; }); soft(); }, function(e){ S.err = friendly(e); soft(); }));
-    if (S.role === 'owner') {
-      unsubs.push(fs.doc(cafePath() + '/private/config').onSnapshot(function(x){ S.staffCode = x.exists ? x.data().staffCode : ''; soft(); }));
-      unsubs.push(fs.collection(cafePath() + '/reviews').onSnapshot(function(q){ S.reviews = q.docs.map(function(x){ return x.data(); }).sort(function(a,b){return b.time - a.time;}); soft(); }));
+    unsubs.push(fs.collection('announcements').orderBy('time', 'desc').limit(5).onSnapshot(function(q){ S.announcements = q.docs.map(function(x){ var y = x.data(); y.id = x.id; return y; }); soft(); }, function(){}));
+    unsubs.push(fs.doc('platform/settings').onSnapshot(function(x){ S.platform = x.exists ? x.data() : {}; soft(); }, function(){}));
+    if (S.cafeId) {
+      unsubs.push(fs.doc(cafePath()).onSnapshot(function(x){ S.cafe = x.exists ? x.data() : null; soft(); }));
+      unsubs.push(fs.collection(cafePath() + '/menu').onSnapshot(function(q){ S.menu = q.docs.map(function(x){ var y = x.data(); y.id = x.id; return y; }); soft(); }));
+      unsubs.push(fs.collection(cafePath() + '/orders').orderBy('time', 'desc').limit(200).onSnapshot(function(q){ S.orders = q.docs.map(function(x){ var y = x.data(); y.id = x.id; return y; }); soft(); }, function(e){ S.err = friendly(e); soft(); }));
+      if (S.role === 'owner') {
+        unsubs.push(fs.doc(cafePath() + '/private/config').onSnapshot(function(x){ S.staffCode = x.exists ? x.data().staffCode : ''; soft(); }));
+        unsubs.push(fs.collection(cafePath() + '/reviews').onSnapshot(function(q){ S.reviews = q.docs.map(function(x){ return x.data(); }).sort(function(a,b){return b.time - a.time;}); soft(); }));
+        unsubs.push(fs.doc(cafePath() + '/billing/' + monthKey()).onSnapshot(function(x){ S.billing = x.exists ? x.data() : null; soft(); }, function(){}));
+        unsubs.push(fs.collection(cafePath() + '/notices').orderBy('time', 'desc').limit(3).onSnapshot(function(q){ S.notices = q.docs.map(function(x){ return x.data(); }); soft(); }, function(){}));
+      }
     }
+    if (S.role === 'admin') loadAdminCafes();
     render();
   }).catch(function(e) { S.err = friendly(e); S.view = 'login'; render(); });
 }
@@ -305,6 +342,7 @@ function viewOrders() {
   return h + '</div>';
 }
 
+/* ---------------- Owner dashboard ---------------- */
 function viewOwner() {
   var o = S.orders, c = S.cafe || {tables: []};
   var by = function(s){return o.filter(function(x){return x.status === s;}).length;};
@@ -320,6 +358,7 @@ function viewOwner() {
     '<div class="stat"><b>' + rs(paid) + '</b><span>Payment received</span></div>' +
     '<div class="stat"><b>' + rs(due) + '</b><span>Payment due</span></div></div><p class="muted">Based on the latest 200 orders.</p>';
 
+  h += subCard();
   h += '<form class="card" data-form="upi"><h3>UPI payment</h3><span class="muted">Customers who choose UPI see this ID. Leave empty to accept counter payment only.</span><div class="edit" style="grid-template-columns:1fr auto"><input id="upiId" value="' + esc(c.upiId) + '" placeholder="yourname@bank" aria-label="UPI ID"><button class="btn pri" type="submit">Save</button></div></form>';
 
   h += '<div class="card"><h3>Menu</h3>' + S.menu.slice().sort(function(a,b){return (a.cat + a.name).localeCompare(b.cat + b.name);}).map(function(m){
@@ -344,21 +383,99 @@ function viewOwner() {
 
   h += '<div class="card"><div class="row"><h3>Reviews</h3><span class="muted">Average ' + avg + ' / 5</span></div>' + (S.reviews.length ? S.reviews.slice(0, 20).map(function(r){
     return '<div class="item"><div><div style="color:#E8A317">' + '★'.repeat(r.stars) + '<span style="color:var(--line)">' + '★'.repeat(5 - r.stars) + '</span></div><div>' + esc(r.text || 'No comment') + '</div></div></div>';
-  }).join('') : '<div class="empty">No reviews yet.</div>') + '</div></div>';
+  }).join('') : '<div class="empty">No reviews yet.</div>') + '</div>';
+  var embed = '<iframe src="' + location.origin + location.pathname + '?cafe=' + S.cafeId + '&view=reviews" style="width:100%;height:520px;border:0" title="Reviews"></iframe>';
+  h += '<div class="card"><h3>Show reviews on your own website</h3><div class="muted">Paste this line into your website (use the Embed HTML or Custom HTML block in Wix, WordPress or any builder). New reviews appear there automatically.</div><textarea id="embedCode" rows="4" readonly>' + esc(embed) + '</textarea><button class="btn sm" data-act="copyembed">Copy</button></div></div>';
   return h;
 }
 
+function monthKey() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2); }
+
+function viewBanners() {
+  var h = '';
+  S.announcements.filter(function(a){ return a.active !== false; }).forEach(function(a) {
+    h += '<div class="card" style="border-color:var(--accent)"><div class="muted">Announcement</div><div>' + esc(a.text) + '</div></div>';
+  });
+  var cutoff = Date.now() - 14 * 86400000;
+  S.notices.filter(function(n){ return n.time > cutoff; }).forEach(function(n) {
+    h += '<div class="card" style="border-color:var(--wait)"><div class="muted">Message for your cafe</div><div>' + esc(n.text) + '</div></div>';
+  });
+  return h ? '<div class="stack" style="padding-bottom:0">' + h + '</div>' : '';
+}
+
+function subCard() {
+  var pl = S.platform || {}, amt = Number(pl.planAmount || 0);
+  var st = S.billing ? S.billing.status : (amt > 0 ? 'due' : 'free');
+  var label = {due:'Due', claimed:'Waiting for confirmation', paid:'Paid', waived:'Free this month', free:'Free'}[st] || st;
+  var good = st === 'paid' || st === 'waived' || st === 'free';
+  var h = '<div class="card"><div class="row"><h3>Subscription · ' + monthKey() + '</h3><span class="pill ' + (good ? 'paid' : 'unpaid') + '">' + label + '</span></div>';
+  if (pl.planNote) h += '<div class="muted">' + esc(pl.planNote) + '</div>';
+  if (st === 'due' || st === 'claimed') {
+    h += '<div class="row"><span class="muted">Amount</span><b>' + rs(amt) + '</b></div>';
+    if (pl.upiId) h += '<div class="row"><span class="muted">Pay to UPI ID</span><b>' + esc(pl.upiId) + '</b><button class="btn sm" data-act="copyplat">Copy</button></div>';
+    if (st === 'due') h += '<button class="btn pri" data-act="claimpay">I have paid ' + rs(amt) + '</button>';
+    else h += '<div class="muted">We will confirm after checking our UPI app.</div>';
+  }
+  return h + '</div>';
+}
+
+function loadAdminCafes() {
+  S.adminCafes = null; render();
+  var mk = monthKey();
+  fs.collection('cafes').get().then(function(q) {
+    return Promise.all(q.docs.map(function(d) {
+      var nm = d.data().name || d.id;
+      return fs.doc('cafes/' + d.id + '/billing/' + mk).get().then(function(b) {
+        return {id: d.id, name: nm, status: b.exists ? b.data().status : 'due'};
+      }).catch(function() { return {id: d.id, name: nm, status: 'due'}; });
+    }));
+  }).then(function(list) {
+    S.adminCafes = list.sort(function(a, b) { return a.name.localeCompare(b.name); }); render();
+  }).catch(function(e) { S.err = friendly(e); S.adminCafes = []; render(); });
+}
+
+function viewAdmin() {
+  var pl = S.platform || {}, mk = monthKey(), cafes = S.adminCafes;
+  var h = '<div class="stack"><h2>Admin</h2>';
+  h += '<form class="card" data-form="platform"><h3>Subscription settings</h3><span class="muted">Cafes see this in their Owner tab and pay you by UPI.</span>' +
+    '<label class="f">Your UPI ID<input id="plUpi" value="' + esc(pl.upiId) + '" placeholder="yourname@bank"></label>' +
+    '<label class="f">Monthly amount per cafe in rupees (0 = free)<input id="plAmt" type="number" min="0" value="' + (pl.planAmount || 0) + '"></label>' +
+    '<label class="f">Note for cafes (optional)<input id="plNote" value="' + esc(pl.planNote) + '" placeholder="e.g. First 3 months free"></label>' +
+    '<button class="btn pri" type="submit">Save</button></form>';
+  h += '<div class="card"><h3>Announcement to all owners</h3><form data-form="announce" class="stack" style="padding-top:0"><textarea id="anText" rows="2" required placeholder="Write a message for every cafe owner"></textarea><button class="btn pri" type="submit">Publish</button></form>' +
+    S.announcements.map(function(a) {
+      return '<div class="item"><div>' + esc(a.text) + '<div class="muted">' + new Date(a.time).toLocaleDateString() + '</div></div><button class="btn sm danger" data-act="delann" data-v="' + esc(a.id) + '">Remove</button></div>';
+    }).join('') + '</div>';
+  h += '<div class="card"><div class="row"><h3>Cafes · ' + mk + '</h3><button class="btn sm" data-act="refreshadmin">Refresh</button></div>' +
+    (cafes === null ? '<div class="empty">Loading...</div>' : cafes.length ? cafes.map(function(c) {
+      var st = c.status === 'due' && !Number(pl.planAmount || 0) ? 'free' : c.status;
+      var good = st === 'paid' || st === 'waived' || st === 'free';
+      var lab = {due:'Due', claimed:'Says paid: check UPI', paid:'Paid', waived:'Free this month', free:'Free'}[st] || st;
+      return '<div class="item" style="flex-wrap:wrap"><div><b>' + esc(c.name) + '</b><div class="muted" style="word-break:break-all">' + esc(c.id) + '</div></div>' +
+        '<div class="row" style="gap:6px;flex-wrap:wrap"><span class="pill ' + (good ? 'paid' : 'unpaid') + '">' + lab + '</span>' +
+        (st === 'paid' || st === 'waived' ? '' : '<button class="btn sm" data-act="adminpaid" data-v="' + esc(c.id) + '">Mark paid</button><button class="btn sm" data-act="adminwaive" data-v="' + esc(c.id) + '">Waive</button>') + '</div></div>';
+    }).join('') : '<div class="empty">No cafes yet.</div>') + '</div>';
+  h += '<form class="card" data-form="notice"><h3>Message to one cafe</h3><label class="f">Cafe<select id="ntCafe"><option value="">Choose cafe</option>' +
+    (cafes || []).map(function(c){ return '<option value="' + esc(c.id) + '">' + esc(c.name) + '</option>'; }).join('') + '</select></label>' +
+    '<textarea id="ntText" rows="2" required placeholder="Write a message for this cafe owner"></textarea><button class="btn pri" type="submit">Send</button></form>';
+  return h + '</div>';
+}
+
 function viewCafe() {
-  var tabs = S.role === 'owner' ? [['orders','Orders'],['owner','Owner']] : [['orders','Orders']];
-  var body = S.tab === 'owner' && S.role === 'owner' ? viewOwner() : viewOrders();
+  var tabs = S.role === 'owner' ? [['orders','Orders'],['owner','Owner']] : S.role === 'staff' ? [['orders','Orders']] : [];
+  if (S.isAdmin) tabs.push(['admin','Admin']);
+  if (tabs.length && !tabs.some(function(t){return t[0] === S.tab;})) S.tab = tabs[0][0];
+  var body = S.tab === 'admin' ? viewAdmin() : S.tab === 'owner' ? viewOwner() : viewOrders();
+  var banners = S.role === 'owner' && S.tab !== 'admin' ? viewBanners() : '';
   var user = auth.currentUser;
-  return '<div class="top"><div class="brand"><b>' + esc(S.cafe ? S.cafe.name : 'Table Orders') + '</b><div class="who"><span>' + esc(user ? user.email : '') + '</span><button class="btn sm" data-act="logout">Log out</button></div></div>' +
+  var title = S.role === 'admin' ? 'Admin' : (S.cafe ? S.cafe.name : 'Table Orders');
+  return '<div class="top"><div class="brand"><b>' + esc(title) + '</b><div class="who"><span>' + esc(user ? user.email : '') + '</span><button class="btn sm" data-act="logout">Log out</button></div></div>' +
     (tabs.length > 1 ? '<div class="tabs">' + tabs.map(function(t){return '<button data-act="tab" data-v="' + t[0] + '" aria-selected="' + (S.tab === t[0]) + '">' + t[1] + '</button>';}).join('') + '</div>' : '') + '</div>' +
-    body + (S.err ? '<p class="err">' + esc(S.err) + '</p>' : '');
+    banners + body + (S.err ? '<p class="err">' + esc(S.err) + '</p>' : '');
 }
 
 function render() {
-  var h = S.view === 'customer' ? viewCustomer() : S.view === 'cafe' ? viewCafe() : S.view === 'login' ? viewLogin() : '<p class="empty">Loading...</p>';
+  var h = S.view === 'reviews' ? viewReviews() : S.view === 'customer' ? viewCustomer() : S.view === 'cafe' ? viewCafe() : S.view === 'login' ? viewLogin() : '<p class="empty">Loading...</p>';
   app.innerHTML = h + (S.toast ? '<div class="toast" role="status">' + esc(S.toast) + '</div>' : '');
   if (S.view === 'cafe' && S.tab === 'owner' && S.qrAll && S.cafe && window.QRCode) {
     (S.cafe.tables || []).forEach(function(t) {
@@ -368,6 +485,7 @@ function render() {
   }
 }
 
+/* ---------------- Events ---------------- */
 function guard(p) { return p.catch(function(e) { S.err = friendly(e); render(); }); }
 
 app.addEventListener('click', function(e) {
@@ -375,7 +493,7 @@ app.addEventListener('click', function(e) {
   var act = b.getAttribute('data-act'), v = b.getAttribute('data-v');
   if (act === 'authmode') { S.authMode = v; S.err = ''; }
   else if (act === 'logout') { stop(); S.cart = {}; auth.signOut(); return; }
-  else if (act === 'tab') S.tab = v;
+  else if (act === 'tab') { S.tab = v; if (v === 'admin') { loadAdminCafes(); return; } }
   else if (act === 'cat') S.cat = v;
   else if (act === 'inc') S.cart[v] = (S.cart[v] || 0) + 1;
   else if (act === 'dec') S.cart[v] = Math.max(0, (S.cart[v] || 0) - 1);
@@ -405,6 +523,28 @@ app.addEventListener('click', function(e) {
   else if (act === 'unserve') { guard(fs.doc(cafePath() + '/orders/' + v).update({status: 'preparing'})); return; }
   else if (act === 'markpaid') { if (!confirm('Payment really received? Check your UPI app or cash first.')) return; guard(fs.doc(cafePath() + '/orders/' + v).update({paid: true, paidBy: auth.currentUser.uid, paidAt: Date.now()})); return; }
   else if (act === 'unpay') { guard(fs.doc(cafePath() + '/orders/' + v).update({paid: false, paidBy: firebase.firestore.FieldValue.delete(), paidAt: firebase.firestore.FieldValue.delete()})); return; }
+  else if (act === 'copyembed') {
+    var ta = document.getElementById('embedCode');
+    try { navigator.clipboard.writeText(ta.value).then(function(){ toast('Copied'); }, function(){ ta.select(); toast('Select the text and copy by hand'); }); } catch (err) { ta.select(); toast('Select the text and copy by hand'); }
+    return;
+  }
+  else if (act === 'claimpay') {
+    var amt = Number((S.platform || {}).planAmount || 0);
+    guard(fs.doc(cafePath() + '/billing/' + monthKey()).set({amount: amt, status: 'claimed', claimedAt: Date.now(), cafeName: S.cafe ? S.cafe.name : ''}).then(function(){ toast('Sent. We will confirm after checking.'); }));
+    return;
+  }
+  else if (act === 'copyplat') {
+    var pu = (S.platform || {}).upiId || '';
+    try { navigator.clipboard.writeText(pu).then(function(){ toast('UPI ID copied'); }, function(){ toast('Copy blocked, select the ID by hand'); }); } catch (err) { toast('Copy blocked, select the ID by hand'); }
+    return;
+  }
+  else if (act === 'adminpaid' || act === 'adminwaive') {
+    var newSt = act === 'adminpaid' ? 'paid' : 'waived';
+    guard(fs.doc('cafes/' + v + '/billing/' + monthKey()).set({amount: Number((S.platform || {}).planAmount || 0), status: newSt, decidedAt: Date.now()}, {merge: true}).then(loadAdminCafes));
+    return;
+  }
+  else if (act === 'delann') { guard(fs.doc('announcements/' + v).delete()); return; }
+  else if (act === 'refreshadmin') { loadAdminCafes(); return; }
   else if (act === 'delmenu') { guard(fs.doc(cafePath() + '/menu/' + v).delete()); return; }
   else if (act === 'deltable') { guard(fs.doc(cafePath()).update({tables: firebase.firestore.FieldValue.arrayRemove(v)})); return; }
   else if (act === 'qr') S.qrAll = !S.qrAll;
@@ -435,6 +575,17 @@ app.addEventListener('submit', function(e) {
     var upi = document.getElementById('upiId').value.trim();
     if (upi && !/^[\w.\-]{2,}@[\w.\-]{2,}$/.test(upi)) { toast('Enter a valid UPI ID like name@bank'); return; }
     guard(fs.doc(cafePath()).update({upiId: upi}).then(function(){ toast('UPI ID saved'); }));
+  } else if (f === 'platform') {
+    var plUp = document.getElementById('plUpi').value.trim(), plAm = Math.max(0, +document.getElementById('plAmt').value || 0), plNt = document.getElementById('plNote').value.trim();
+    if (plUp && !/^[\w.\-]{2,}@[\w.\-]{2,}$/.test(plUp)) { toast('Enter a valid UPI ID like name@bank'); return; }
+    guard(fs.doc('platform/settings').set({upiId: plUp, planAmount: plAm, planNote: plNt}).then(function(){ toast('Saved'); }));
+  } else if (f === 'announce') {
+    var anTx = document.getElementById('anText').value.trim(); if (!anTx) return;
+    guard(fs.collection('announcements').add({text: anTx, time: Date.now(), active: true}).then(function(){ toast('Published'); }));
+  } else if (f === 'notice') {
+    var ntId = document.getElementById('ntCafe').value, ntTx = document.getElementById('ntText').value.trim();
+    if (!ntId || !ntTx) { toast('Choose a cafe and write a message'); return; }
+    guard(fs.collection('cafes/' + ntId + '/notices').add({text: ntTx, time: Date.now()}).then(function(){ toast('Sent'); }));
   } else if (f === 'addtable') {
     var t = document.getElementById('ntNo').value.trim();
     if (!t || (S.cafe.tables || []).indexOf(t) > -1) { toast('Enter a new table number'); return; }
@@ -443,4 +594,4 @@ app.addEventListener('submit', function(e) {
 });
 </script>
 </body>
-  </html>
+</html>
